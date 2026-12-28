@@ -123,10 +123,12 @@ export function normalizeShopifyProduct(product: ShopifyProduct): Book {
   ) as "marathi" | "english";
 
   // Pricing
-  const price = Math.round(parseFloat(product.priceRange.minVariantPrice.amount));
-  const rawCompareAt = product.compareAtPriceRange?.minVariantPrice?.amount;
-  const compareAtPrice = rawCompareAt
-    ? Math.round(parseFloat(rawCompareAt))
+  const rawPrice = parseFloat(product.priceRange.minVariantPrice.amount);
+  const price = Number.isFinite(rawPrice) ? Math.round(rawPrice) : 0;
+  const rawCompareAtStr = product.compareAtPriceRange?.minVariantPrice?.amount;
+  const rawCompareAt = rawCompareAtStr ? parseFloat(rawCompareAtStr) : NaN;
+  const compareAtPrice = Number.isFinite(rawCompareAt)
+    ? Math.round(rawCompareAt)
     : undefined;
 
   // Categories derived from tags
@@ -160,8 +162,11 @@ export function normalizeShopifyProduct(product: ShopifyProduct): Book {
     : undefined;
   const format = product.formatMetafield?.value || "Paperback";
 
+  const firstVariant = product.variants.edges[0]?.node;
+
   return {
     id: product.id,
+    variantId: firstVariant?.id,
     handle: product.handle,
     title: product.title,
     author,
@@ -176,7 +181,8 @@ export function normalizeShopifyProduct(product: ShopifyProduct): Book {
     pageCount,
     format,
     categories,
-    availableForSale: product.availableForSale,
-    quantityAvailable: product.variants.edges[0]?.node.quantityAvailable ?? undefined,
+    availableForSale: product.availableForSale && (firstVariant?.availableForSale ?? true),
+    quantityAvailable: firstVariant?.quantityAvailable ?? undefined,
+    isSample: false,
   };
 }

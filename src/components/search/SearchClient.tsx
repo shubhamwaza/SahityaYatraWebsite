@@ -2,28 +2,46 @@
 
 import React, { useState, useMemo } from "react";
 import { useSearchParams } from "next/navigation";
-import { useTranslations, useLocale } from "next-intl";
+import { Book } from "@/types";
 import { BookCard } from "@/components/product/BookCard";
-import { searchBooks } from "@/lib/sampleBooks";
 import { Search, X, Sparkles, BookOpen } from "lucide-react";
 
-export function SearchClient() {
-  const t = useTranslations("search");
-  const locale = useLocale();
-  const searchParams = useSearchParams();
-  const initialQuery = searchParams.get("q") ?? "";
+interface SearchClientProps {
+  initialBooks: Book[];
+}
 
-  const [query, setQuery] = useState(initialQuery);
+export function SearchClient({ initialBooks }: SearchClientProps) {
+  const searchParams = useSearchParams();
+  const urlQuery = searchParams.get("q") ?? "";
+
+  const [prevUrlQuery, setPrevUrlQuery] = useState(urlQuery);
+  const [query, setQuery] = useState(urlQuery);
   const [selectedLanguage, setSelectedLanguage] = useState<
     "all" | "marathi" | "english"
   >("all");
 
+  if (urlQuery !== prevUrlQuery) {
+    setPrevUrlQuery(urlQuery);
+    setQuery(urlQuery);
+  }
+
   const results = useMemo(() => {
-    return searchBooks(
-      query,
-      selectedLanguage === "all" ? undefined : selectedLanguage
-    );
-  }, [query, selectedLanguage]);
+    const q = query.toLowerCase().trim();
+    return initialBooks.filter((book) => {
+      if (selectedLanguage !== "all" && book.language !== selectedLanguage) {
+        return false;
+      }
+      if (!q) return true;
+
+      const matchTitle = book.title.toLowerCase().includes(q);
+      const matchAuthor = book.author.toLowerCase().includes(q);
+      const matchPublisher = book.publisher?.toLowerCase().includes(q) ?? false;
+      const matchIsbn = book.isbn?.includes(q) ?? false;
+      const matchDesc = book.description?.toLowerCase().includes(q) ?? false;
+
+      return matchTitle || matchAuthor || matchPublisher || matchIsbn || matchDesc;
+    });
+  }, [initialBooks, query, selectedLanguage]);
 
   const popularSuggestions = [
     { label: "मृत्युंजय", query: "मृत्युंजय" },
@@ -35,15 +53,14 @@ export function SearchClient() {
 
   return (
     <div className="space-y-8">
-      {/* Search Bar Input */}
       <div className="max-w-2xl mx-auto">
         <div className="relative group">
           <input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={t("placeholder")}
-            aria-label={t("placeholder")}
+            placeholder="Search by title, author, or ISBN…"
+            aria-label="Search by title, author, or ISBN"
             className="w-full pl-12 pr-12 py-3.5 sm:py-4 bg-white border border-[#DED0BC] hover:border-[#CDBDA6] focus:border-[#E8850A] rounded-2xl sm:rounded-full text-base text-[#1F1A16] placeholder-[#7D6F63] focus:outline-none focus:ring-4 focus:ring-[#E8850A]/15 shadow-sm transition-all"
           />
           <Search className="w-5 h-5 text-[#7D6F63] group-focus-within:text-[#E8850A] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none transition-colors" />
@@ -52,18 +69,17 @@ export function SearchClient() {
               type="button"
               onClick={() => setQuery("")}
               className="absolute right-4 top-1/2 -translate-y-1/2 p-1.5 text-[#7D6F63] hover:text-[#1F1A16] hover:bg-[#F8F4EC] active:scale-90 rounded-full cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8850A]"
-              aria-label={locale === "mr" ? "शोध साफ करा" : "Clear search"}
+              aria-label="Clear search"
             >
               <X className="w-4 h-4" />
             </button>
           )}
         </div>
 
-        {/* Quick Language Filter */}
         <div
           className="flex items-center justify-center gap-2 mt-5 text-xs flex-wrap"
           role="group"
-          aria-label={locale === "mr" ? "भाषा फिल्टर" : "Language Filter"}
+          aria-label="Language Filter"
         >
           <button
             type="button"
@@ -74,18 +90,18 @@ export function SearchClient() {
                 : "bg-white border border-[#DED0BC] text-[#54483E] hover:bg-[#FAF7F2]"
             }`}
           >
-            {locale === "mr" ? "सर्व भाषा" : "All Languages"}
+            All Languages
           </button>
           <button
             type="button"
             onClick={() => setSelectedLanguage("marathi")}
             className={`px-3.5 py-1.5 rounded-full font-semibold cursor-pointer active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8850A] ${
               selectedLanguage === "marathi"
-                ? "bg-[#E8850A] text-white shadow-xs font-devanagari font-bold"
+                ? "bg-[#E8850A] text-white shadow-xs font-bold"
                 : "bg-white border border-[#DED0BC] text-[#54483E] hover:bg-[#FAF7F2]"
             }`}
           >
-            मराठी
+            Marathi
           </button>
           <button
             type="button"
@@ -101,13 +117,10 @@ export function SearchClient() {
         </div>
       </div>
 
-      {/* Results Header */}
       <div className="flex items-center justify-between border-b border-[#DED0BC]/80 pb-3 text-xs sm:text-sm text-[#5C4E42]">
-        <p className="font-medium">
+        <p className="font-medium tabular-nums">
           {query.trim()
-            ? t("results", { count: results.length, query: query.trim() })
-            : locale === "mr"
-            ? `एकूण ${results.length} पुस्तके उपलब्ध`
+            ? `${results.length} results for "${query.trim()}"`
             : `Browsing all ${results.length} books`}
         </p>
 
@@ -120,12 +133,11 @@ export function SearchClient() {
             }}
             className="text-[#E8850A] font-semibold hover:underline cursor-pointer"
           >
-            {locale === "mr" ? "शोध रीसेट करा" : "Clear Query"}
+            Clear Query
           </button>
         )}
       </div>
 
-      {/* Results Grid */}
       {results.length > 0 ? (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
           {results.map((book) => (
@@ -133,7 +145,6 @@ export function SearchClient() {
           ))}
         </div>
       ) : (
-        /* Empty State with Curated Literary Discovery Chips */
         <div className="py-12 sm:py-16 text-center bg-[#FCFBF7] rounded-3xl border border-[#DED0BC]/80 p-6 sm:p-10 space-y-5 max-w-lg mx-auto shadow-sm">
           <div className="w-14 h-14 rounded-full bg-[#FFF4E5] text-[#E8850A] flex items-center justify-center mx-auto shadow-inner">
             <BookOpen className="w-7 h-7 stroke-[1.75]" />
@@ -141,23 +152,18 @@ export function SearchClient() {
 
           <div className="space-y-1.5">
             <h2 className="text-lg sm:text-xl font-bold text-[#2E2620]">
-              {t("noResults", { query: query.trim() })}
+              No books found for &ldquo;{query.trim()}&rdquo;
             </h2>
 
             <p className="text-xs sm:text-sm text-[#7D6F63] leading-relaxed max-w-sm mx-auto">
-              {t("noResultsMessage")}
+              Try a different search term or explore popular Marathi titles below.
             </p>
           </div>
 
-          {/* Curated Reader Recommendations */}
           <div className="pt-2 space-y-2.5">
             <p className="text-xs font-semibold text-[#8C7B6E] flex items-center justify-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-[#E8850A]" />
-              <span>
-                {locale === "mr"
-                  ? "किंवा या लोकप्रिय साहित्यकृती शोधा:"
-                  : "Or explore these reader favorites:"}
-              </span>
+              <span>Popular searches:</span>
             </p>
 
             <div className="flex flex-wrap justify-center gap-2">
@@ -166,7 +172,7 @@ export function SearchClient() {
                   key={item.query}
                   type="button"
                   onClick={() => setQuery(item.query)}
-                  className="px-3.5 py-1.5 bg-white border border-[#DED0BC] hover:border-[#E8850A] text-[#2E2620] hover:text-[#E8850A] text-xs font-medium rounded-full active:scale-95 transition-all shadow-2xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8850A]"
+                  className="px-3.5 py-1.5 bg-white border border-[#DED0BC] hover:border-[#E8850A] text-[#2E2620] hover:text-[#E8850A] text-xs font-medium font-devanagari rounded-full active:scale-95 transition-all shadow-2xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8850A]"
                 >
                   {item.label}
                 </button>
@@ -183,7 +189,7 @@ export function SearchClient() {
               }}
               className="px-5 py-2.5 bg-[#E8850A] hover:bg-[#D47000] text-white text-xs sm:text-sm font-bold rounded-full shadow-sm hover:shadow active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8850A]"
             >
-              {locale === "mr" ? "सर्व पुस्तके पाहा" : "View All Books"}
+              View All Books
             </button>
           </div>
         </div>

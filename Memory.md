@@ -296,15 +296,29 @@ Generated tailored SVG covers with authentic Devanagari typography, spine detail
 
 ---
 
+## Single Unified Clean-URL Refactor & Launch Readiness Updates
+
+- **Unified Clean URLs (`/` instead of `/en/` & `/mr/`):**
+  - Removed the `next-intl` toggle switcher (`LanguageSwitcher`) and dual-locale URL routing (`src/app/[locale]/`, `src/lib/i18n/`, `src/messages/`).
+  - Moved all pages cleanly to root App Router paths (`/`, `/shop`, `/collections`, `/collections/[slug]`, `/products/[handle]`, `/search`, `/about`, `/contact`, `/policies/[slug]`), with automatic `308` redirects from any old `/en/*` or `/mr/*` links inside `src/proxy.ts`.
+  - Applied the owner's natural language split: English across buttons, cart/checkout, amounts, utility top bar, shop/search filter pills, Contact page, cookie banner, and all 5 legal policies; Marathi across homepage literary copy, banners, Heritage Pavilion story/cities, About Us (`/about`), top category menu, homepage category pills, and Marathi collection metadata (`src/lib/collections.ts`), with native titles/authors per book.
+- **Launch & Security Fixes (completed earlier):**
+  - Shopify Checkout via `cartCreate` (`src/app/api/checkout/route.ts`), bounded rate limiter (`src/lib/rateLimit.ts`), Contact email API (`src/app/api/contact/route.ts`), DPDP cookie consent (`src/lib/consent.ts`), paginated live Shopify catalog fetcher (`src/lib/shopify/queries.ts`), clean icon assets (`src/app/icon.png`, `src/app/favicon.ico`), and `src/app/robots.ts`.
+
+---
+
 ## Next Steps (Review & Deployment)
 
 1. **User & Father's Review:**
-   - Run `npm run dev` to preview the Apple Books design elevation and bilingual experience at `http://localhost:3000/mr` and `http://localhost:3000/en`.
+   - Restart `npm run dev` in `/Users/shubhamwaza/Documents/SahityaYatraWebsite` (with `rm -rf .next` first if needed) and verify cleanly at `http://localhost:3001` (or `:3000`).
+   - Confirm old links like `/en/shop` or `/mr/about` redirect cleanly to `/shop` and `/about`.
    - When adding books in Shopify Admin (`Products > Add product`), they stream automatically to the live site.
 2. **Deploy to Vercel:**
    - Connect GitHub repository `shubhamwaza/SahityaYatraWebsite` to Vercel.
-   - Add environment variables in Vercel project settings:
-     - `NEXT_PUBLIC_SHOPIFY_STORE_DOMAIN=sahityayatra-zbq5ehhe.myshopify.com`
-     - `NEXT_PUBLIC_SHOPIFY_STOREFRONT_ACCESS_TOKEN=443f76527c8fa349c67a9c47c001eb44`
-   - Instant live preview link to share directly with family and exhibition patrons.
+   - Add environment variables in Vercel project settings (copied from `.env.local` / Shopify Admin, never committed to docs or Git):
+     - `NEXT_PUBLIC_SITE_URL=<your-production-url>`
+     - `NEXT_PUBLIC_SHOPIFY_STORE_DOMAIN=<your-store.myshopify.com>`
+     - `NEXT_PUBLIC_SHOPIFY_STOREFRONT_TOKEN=<your-storefront-public-token>`
+     - `NEXT_PUBLIC_SHOPIFY_API_VERSION=2025-01`
+     - `CONTACT_TO_EMAIL` and `RESEND_API_KEY` (when enabling live Contact form email delivery)
 

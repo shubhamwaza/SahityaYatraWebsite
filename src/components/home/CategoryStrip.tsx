@@ -1,6 +1,5 @@
 import React from "react";
-import { useTranslations } from "next-intl";
-import { Link } from "@/lib/i18n/navigation";
+import Link from "next/link";
 import {
   BookOpen,
   Feather,
@@ -12,54 +11,53 @@ import {
   Layers,
 } from "lucide-react";
 
+// Marathi category pills on homepage per owner preference
 export function CategoryStrip() {
-  const t = useTranslations("categories");
-
   const categories = [
     {
-      label: t("marathiBooks"),
+      label: "मराठी पुस्तके",
       href: "/collections/marathi-books",
       icon: Flame,
       highlight: true,
     },
     {
-      label: t("englishBooks"),
+      label: "इंग्रजी पुस्तके",
       href: "/collections/english-books",
       icon: Globe,
       highlight: false,
     },
     {
-      label: t("poetry"),
+      label: "कविता",
       href: "/collections/poetry",
       icon: Feather,
       highlight: false,
     },
     {
-      label: t("biography"),
+      label: "चरित्र व आत्मचरित्र",
       href: "/collections/biography",
       icon: UserCheck,
       highlight: false,
     },
     {
-      label: t("history"),
+      label: "इतिहास",
       href: "/collections/history",
       icon: Compass,
       highlight: false,
     },
     {
-      label: t("fiction"),
+      label: "कथा व कादंबरी",
       href: "/collections/fiction",
       icon: BookOpen,
       highlight: false,
     },
     {
-      label: t("children"),
+      label: "बालसाहित्य",
       href: "/collections/children",
       icon: Smile,
       highlight: false,
     },
     {
-      label: t("classics"),
+      label: "अभिजात साहित्य",
       href: "/collections/classics",
       icon: Layers,
       highlight: false,
@@ -72,8 +70,7 @@ export function CategoryStrip() {
       className="w-full bg-[#FCFBF7] border-b border-[#DED0BC]/70 py-3.5 shadow-2xs"
     >
       <div className="container-site">
-        {/* Horizontal scroll container with hidden scrollbar styling */}
-        <div className="flex items-center gap-2 sm:gap-2.5 overflow-x-auto no-scrollbar scroll-smooth py-1 -my-1">
+        <div className="flex items-center gap-2 sm:gap-2.5 overflow-x-auto no-scrollbar scroll-smooth py-1 -my-1 font-devanagari">
           {categories.map((cat) => {
             const Icon = cat.icon;
             return (

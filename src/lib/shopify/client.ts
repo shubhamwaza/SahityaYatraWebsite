@@ -14,7 +14,7 @@ export function isShopifyConfigured(): boolean {
 export async function shopifyFetch<T>({
   query,
   variables,
-  cache = process.env.NODE_ENV === "development" ? "no-store" : "default",
+  cache,
   tags,
   revalidate = 60,
 }: {
@@ -32,9 +32,10 @@ export async function shopifyFetch<T>({
   }
 
   const endpoint = `https://${domain}/api/${apiVersion}/graphql.json`;
+  const effectiveCache = cache ?? (process.env.NODE_ENV === "development" ? "no-store" : undefined);
 
   try {
-    const response = await fetch(endpoint, {
+    const fetchOptions: RequestInit & { next?: { revalidate?: number; tags?: string[] } } = {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -44,12 +45,28 @@ export async function shopifyFetch<T>({
         query,
         ...(variables && { variables }),
       }),
-      cache,
-      next: {
+    };
+
+    if (effectiveCache === "no-store") {
+      fetchOptions.cache = "no-store";
+    } else {
+      if (effectiveCache) fetchOptions.cache = effectiveCache;
+      fetchOptions.next = {
         revalidate: process.env.NODE_ENV === "development" ? 0 : revalidate,
         ...(tags && { tags }),
-      },
-    });
+      };
+    }
+
+    const response = await fetch(endpoint, fetchOptions);
+
+    if (!response.ok) {
+      return {
+        status: response.status,
+        body: {
+          errors: [{ message: `Shopify API returned HTTP ${response.status}` }],
+        },
+      };
+    }
 
     const body = await response.json();
 

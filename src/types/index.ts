@@ -1,13 +1,7 @@
-import type en from "../messages/en.json";
-
-export type Locale = "en" | "mr";
-
-// next-intl type-safe messages
-export type Messages = typeof en;
-
-// Prototype book type — will be replaced by Shopify product type after integration
+// Unified book model across Shopify Storefront API and fallback preview catalog
 export interface Book {
   id: string;
+  variantId?: string;
   handle: string;
   title: string;
   author: string;
@@ -25,6 +19,7 @@ export interface Book {
   categories: string[];
   availableForSale: boolean;
   quantityAvailable?: number;
+  isSample?: boolean;
 }
 
 export interface Collection {

@@ -10,7 +10,7 @@
 - **Project Name:** Sahitya Yatra (साहित्य यात्रा)
 - **Tagline:** Celebrating Marathi Literature, Heritage & Timeless Books
 - **Target Audience:** Readers of Marathi literature, students, diaspora seeking classic and contemporary Marathi literature, book collectors, and cultural enthusiasts.
-- **Languages:** Bilingual — Marathi (`mr`) primary + English (`en`) secondary via `next-intl`.
+- **Languages:** Unified single-experience site (no language toggle or `/en/` / `/mr/` URL split) — Marathi editorial banners, story, Heritage Pavilion, About Us, and category navigation menus/pills paired with clear English buttons, amounts, cart, filters, contact form, and legal policies; individual books remain in their native Marathi or English script.
 - **Commerce Mode:** Direct-to-consumer online bookstore powered by Shopify headless integration.
 
 ---
@@ -22,7 +22,7 @@
 | **Framework** | Next.js 16 (App Router) | Server components by default, Turbopack / Webpack dev |
 | **Language** | TypeScript 5 + React 19 | Strict type safety, clean interfaces |
 | **Styling** | Tailwind CSS v4 | Semantic color tokens, responsive utilities |
-| **Internationalization** | `next-intl` | Locale-based routing (`/[locale]/...`), messages in `src/messages/` |
+| **Routing & Language** | App Router (`src/proxy.ts`) | Clean root URLs (`/`, `/shop`, `/collections`, `/about`, `/contact`, `/policies`); 308 redirect from legacy `/en/*` and `/mr/*` |
 | **Icons** | `lucide-react` | Clean, accessible icon system |
 | **State & UI** | Curated Primitives | Advised by `pick-ui-library` (Sonner, base-ui, clsx) |
 | **Catalog & Commerce** | Shopify Storefront API | Products, collections, inventory, and cart checkout |
@@ -56,7 +56,7 @@
 
 1. **NO Generic AI Tropes:** Zero purple-on-black neon gradients, zero generic glowing spheres, zero floating meaningless blobs.
 2. **NO Hallucinated Copy:** Never invent dummy books, fake author quotes, or generic "Empower your reading journey" jargon. Use real Marathi authors (V.S. Khandekar, Pu. La. Deshpande, Shivaji Sawant, Kusumagraj) and real book covers from `/public/images/books/`.
-3. **NO Broken i18n Strings:** Every single user-facing string MUST exist in both `src/messages/mr.json` and `src/messages/en.json`. Never hardcode plain text into JSX.
+3. **Consistent Language Split:** Keep interactive UI buttons, cart, totals, filter pills, top utility bar, Contact page, and Legal Policy pages in crisp English; keep homepage editorial storytelling, About Us, category nav links, homepage category pills, and Marathi collection copy in natural Marathi (`lang="mr"` + `font-devanagari`). Never reintroduce dual `/en/` + `/mr/` toggles or awkward mixed-script button labels.
 4. **NO Inaccessible Buttons:** Every interactive element must be a native `<button>` or `<Link>` with an explicit focus ring and hover treatment.
 
 ---
@@ -82,8 +82,8 @@ When assisting on this project, invoke these specialized skills:
 
 Before completing any task, answering that work is finished, or pushing to Git:
 
-1. **Build Verification:** Run `npm run build` or `npm run lint` — must compile with zero errors.
-2. **i18n Completeness:** Confirm both `mr.json` and `en.json` are synchronized.
+1. **Build & Type Verification:** Run `npm run lint`, `npx tsc --noEmit`, `npx next typegen`, and `npm run build` — must compile with zero errors.
+2. **Route & Language Discipline:** Confirm clean root URLs across nav/sitemap/pages with zero stale `/en/` or `/mr/` links (only `308` legacy redirects in `src/proxy.ts`).
 3. **8-State Check:** Hover, active, focus-visible, and disabled states implemented.
 4. **Mobile Responsiveness:** Verified on 375px (iPhone) and desktop viewports.
 5. **Pre-flight Skill:** Run `preflight-check` and report the status block.

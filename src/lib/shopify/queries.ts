@@ -84,26 +84,60 @@ const PRODUCT_FRAGMENT = `
   }
 `;
 
+function markSampleCatalog(books: Book[]): Book[] {
+  return books.map((book) => ({ ...book, isSample: true }));
+}
+
+async function storeHasAnyShopifyProducts(): Promise<boolean> {
+  if (!isShopifyConfigured()) return false;
+  const response = await shopifyFetch<{
+    products: { edges: Array<{ node: { id: string } }> };
+  }>({
+    query: `query HasProducts { products(first: 1) { edges { node { id } } } }`,
+    tags: ["products"],
+  });
+  if (response.status !== 200 || response.body.errors) {
+    return true; // Fail closed: treat API errors as live store so fake items aren't shown
+  }
+  return (response.body.data?.products?.edges?.length ?? 0) > 0;
+}
+
 // ── Queries ──────────────────────────────────────────────────────────────────
 
+export interface CatalogResult {
+  books: Book[];
+  status: "live" | "sample" | "error";
+  errorMessage?: string;
+}
+
 /**
- * Fetches all books. Gracefully falls back to curated sampleBooks if
- * Shopify has 0 products or is not configured yet.
+ * Fetches live books from Shopify with cursor pagination and status tracking.
+ * Never merges demo sampleBooks over live products, and surfaces connection errors explicitly.
  */
-export async function getBooks(options?: {
+export async function getCatalogWithStatus(options?: {
   first?: number;
   query?: string;
   sortKey?: string;
   reverse?: boolean;
-}): Promise<Book[]> {
+}): Promise<CatalogResult> {
   if (!isShopifyConfigured()) {
-    return getAllBooks();
+    return {
+      books: markSampleCatalog(getAllBooks()),
+      status: "sample",
+    };
   }
+
+  const pageSize = Math.min(options?.first ?? 100, 250);
+  const maxPages = options?.first ? 1 : 10;
 
   const query = `
     ${PRODUCT_FRAGMENT}
-    query GetProducts($first: Int, $query: String, $sortKey: ProductSortKeys, $reverse: Boolean) {
-      products(first: $first, query: $query, sortKey: $sortKey, reverse: $reverse) {
+    query GetProducts($first: Int!, $after: String, $query: String, $sortKey: ProductSortKeys, $reverse: Boolean) {
+      products(first: $first, after: $after, query: $query, sortKey: $sortKey, reverse: $reverse) {
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
         edges {
           node {
             ...ProductFields
@@ -114,46 +148,97 @@ export async function getBooks(options?: {
   `;
 
   try {
-    const response = await shopifyFetch<{
+    const allShopifyBooks: Book[] = [];
+    let after: string | undefined = undefined;
+
+    interface ProductsPageData {
       products: {
+        pageInfo: { hasNextPage: boolean; endCursor: string | null };
         edges: Array<{ node: ShopifyProduct }>;
       };
-    }>({
-      query,
-      variables: {
-        first: options?.first || 50,
-        query: options?.query,
-        sortKey: options?.sortKey || "BEST_SELLING",
-        reverse: options?.reverse || false,
-      },
-      tags: ["products"],
-    });
-
-    const rawShopifyEdges = response.body.data?.products?.edges || [];
-    const shopifyBooks = rawShopifyEdges.map(({ node }) => normalizeShopifyProduct(node));
-
-    if (shopifyBooks.length === 0) {
-      return getAllBooks();
     }
 
-    // Merge Shopify products at the front, supplemented by sample books to keep the catalog rich
-    const sampleBooks = getAllBooks();
-    const existingHandles = new Set(shopifyBooks.map((p) => p.handle));
-    const supplemental = sampleBooks.filter((b) => !existingHandles.has(b.handle));
+    for (let page = 0; page < maxPages; page++) {
+      const response: {
+        status: number;
+        body: { data?: ProductsPageData; errors?: Array<{ message: string }> };
+      } = await shopifyFetch<ProductsPageData>({
+        query,
+        variables: {
+          first: pageSize,
+          after,
+          query: options?.query,
+          sortKey: options?.sortKey || "BEST_SELLING",
+          reverse: options?.reverse || false,
+        },
+        tags: ["products"],
+      });
 
-    return [...shopifyBooks, ...supplemental];
+      if (response.status !== 200 || response.body.errors) {
+        const message =
+          response.body.errors?.[0]?.message ||
+          `Shopify API returned status ${response.status}`;
+        console.error("Shopify products query error:", response.body.errors ?? message);
+        return {
+          books: allShopifyBooks,
+          status: allShopifyBooks.length > 0 ? "live" : "error",
+          errorMessage: message,
+        };
+      }
+
+      const connection = response.body.data?.products;
+      const edges = connection?.edges || [];
+      allShopifyBooks.push(...edges.map(({ node }) => normalizeShopifyProduct(node)));
+
+      if (!connection?.pageInfo?.hasNextPage || !connection.pageInfo.endCursor) {
+        break;
+      }
+      after = connection.pageInfo.endCursor;
+    }
+
+    // Empty dev store preview: no products uploaded yet
+    if (allShopifyBooks.length === 0 && !options?.query) {
+      return {
+        books: markSampleCatalog(getAllBooks()),
+        status: "sample",
+      };
+    }
+
+    return {
+      books: allShopifyBooks,
+      status: "live",
+    };
   } catch (error) {
+    const message = error instanceof Error ? error.message : "Shopify fetch error";
     console.error("Failed to fetch books from Shopify Storefront API:", error);
-    return getAllBooks();
+    return {
+      books: [],
+      status: "error",
+      errorMessage: message,
+    };
   }
 }
 
 /**
- * Fetches a single book by handle.
+ * Fetches live books from Shopify with cursor pagination.
+ */
+export async function getBooks(options?: {
+  first?: number;
+  query?: string;
+  sortKey?: string;
+  reverse?: boolean;
+}): Promise<Book[]> {
+  const result = await getCatalogWithStatus(options);
+  return result.books;
+}
+
+/**
+ * Fetches a single book by handle from Shopify.
  */
 export async function getBookByHandle(handle: string): Promise<Book | undefined> {
   if (!isShopifyConfigured()) {
-    return getAllBooks().find((b) => b.handle === handle);
+    const sample = getAllBooks().find((b) => b.handle === handle);
+    return sample ? { ...sample, isSample: true } : undefined;
   }
 
   const query = `
@@ -173,14 +258,70 @@ export async function getBookByHandle(handle: string): Promise<Book | undefined>
     tags: [`product-${handle}`],
   });
 
+  if (response.status !== 200 || response.body.errors) {
+    return undefined;
+  }
+
   const product = response.body.data?.product;
 
   if (!product) {
-    // Fall back to sampleBooks if handle not found on Shopify
-    return getAllBooks().find((b) => b.handle === handle);
+    // Only fall back to sampleBooks if the connected store currently has 0 products
+    const hasLiveProducts = await storeHasAnyShopifyProducts();
+    if (!hasLiveProducts) {
+      const sample = getAllBooks().find((b) => b.handle === handle);
+      return sample ? { ...sample, isSample: true } : undefined;
+    }
+    return undefined;
   }
 
   return normalizeShopifyProduct(product);
+}
+
+/**
+ * Fetches books for a collection or category slug from Shopify first,
+ * falling back to category/language filtering over live getBooks().
+ */
+export async function getCollectionBooks(slug: string): Promise<Book[]> {
+  if (isShopifyConfigured()) {
+    const query = `
+      ${PRODUCT_FRAGMENT}
+      query GetCollectionByHandle($handle: String!) {
+        collection(handle: $handle) {
+          products(first: 250) {
+            edges {
+              node {
+                ...ProductFields
+              }
+            }
+          }
+        }
+      }
+    `;
+
+    const response = await shopifyFetch<{
+      collection: {
+        products: { edges: Array<{ node: ShopifyProduct }> };
+      } | null;
+    }>({
+      query,
+      variables: { handle: slug },
+      tags: ["collections", `collection-${slug}`],
+    });
+
+    const collectionProducts = response.body.data?.collection?.products?.edges || [];
+    if (collectionProducts.length > 0) {
+      return collectionProducts.map(({ node }) => normalizeShopifyProduct(node));
+    }
+  }
+
+  const allBooks = await getBooks();
+  if (slug === "marathi-books") {
+    return allBooks.filter((b) => b.language === "marathi");
+  }
+  if (slug === "english-books") {
+    return allBooks.filter((b) => b.language === "english");
+  }
+  return allBooks.filter((b) => b.categories.includes(slug));
 }
 
 /**
@@ -224,12 +365,21 @@ export async function getShopifyCollections(): Promise<ShopifyCollection[]> {
 
 // ── Cart Operations (Storefront API) ─────────────────────────────────────────
 
-export async function createShopifyCart(): Promise<ShopifyCart | null> {
-  if (!isShopifyConfigured()) return null;
+export interface CheckoutCartResult {
+  cart: ShopifyCart | null;
+  error?: string;
+}
+
+export async function createShopifyCheckoutCart(
+  lines: Array<{ merchandiseId: string; quantity: number }>
+): Promise<CheckoutCartResult> {
+  if (!isShopifyConfigured()) {
+    return { cart: null, error: "Shopify Storefront is not configured." };
+  }
 
   const mutation = `
-    mutation CreateCart {
-      cartCreate {
+    mutation CartCreate($input: CartInput!) {
+      cartCreate(input: $input) {
         cart {
           id
           checkoutUrl
@@ -245,51 +395,52 @@ export async function createShopifyCart(): Promise<ShopifyCart | null> {
             }
           }
         }
-      }
-    }
-  `;
-
-  const res = await shopifyFetch<{
-    cartCreate: { cart: ShopifyCart };
-  }>({
-    query: mutation,
-    cache: "no-store",
-  });
-
-  return res.body.data?.cartCreate?.cart || null;
-}
-
-export async function addToShopifyCart(
-  cartId: string,
-  lines: Array<{ merchandiseId: string; quantity: number }>
-): Promise<ShopifyCart | null> {
-  if (!isShopifyConfigured()) return null;
-
-  const mutation = `
-    mutation AddToCart($cartId: ID!, $lines: [CartLineInput!]!) {
-      cartLinesAdd(cartId: $cartId, lines: $lines) {
-        cart {
-          id
-          checkoutUrl
-          totalQuantity
-          cost {
-            totalAmount {
-              amount
-              currencyCode
-            }
-          }
+        userErrors {
+          field
+          message
+          code
         }
       }
     }
   `;
 
   const res = await shopifyFetch<{
-    cartLinesAdd: { cart: ShopifyCart };
+    cartCreate: {
+      cart: ShopifyCart | null;
+      userErrors: Array<{ field: string[] | null; message: string; code?: string }>;
+    };
   }>({
     query: mutation,
-    variables: { cartId, lines },
+    variables: {
+      input: {
+        lines,
+      },
+    },
     cache: "no-store",
   });
 
-  return res.body.data?.cartLinesAdd?.cart || null;
+  if (res.status !== 200 || res.body.errors?.length) {
+    return {
+      cart: null,
+      error: res.body.errors?.[0]?.message || "Unable to connect to Shopify checkout.",
+    };
+  }
+
+  const userError = res.body.data?.cartCreate?.userErrors?.[0];
+  if (userError) {
+    return {
+      cart: null,
+      error: userError.message,
+    };
+  }
+
+  const cart = res.body.data?.cartCreate?.cart || null;
+  if (!cart?.checkoutUrl) {
+    return {
+      cart: null,
+      error: "Shopify did not return a checkout URL.",
+    };
+  }
+
+  return { cart };
 }

@@ -70,7 +70,10 @@
   --shadow-book-hover: 0 12px 24px -2px rgba(31, 26, 22, 0.12), 0 24px 48px -8px rgba(31, 26, 22, 0.22), -4px 0 12px -2px rgba(0, 0, 0, 0.24);
   --shadow-floating: 0 16px 36px -4px rgba(31, 26, 22, 0.14), 0 6px 12px -2px rgba(31, 26, 22, 0.06);
 
-  /* ── Layout ── */
+  /* ── Layout & Radii ── */
+  --radius-sm:      6px;
+  --radius-md:      12px;
+  --radius-full:    9999px;
   --container-max:  1280px;
   --container-wide: 1440px;
 }
@@ -116,11 +119,11 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Devanagari font for Marathi locale */
-:lang(mr) body,
-:lang(mr) {
+/* Devanagari font styling */
+.font-devanagari,
+[lang="mr"] {
   font-family: var(--font-devanagari);
-  line-height: 1.75; /* Devanagari needs more line height */
+  line-height: 1.75; /* Devanagari needs generous line height */
 }
 
 /* ─────────────────────────────────────────────
